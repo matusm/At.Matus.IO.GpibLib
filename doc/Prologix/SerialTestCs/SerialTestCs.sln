@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.37203.1 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SerialTestCs", "SerialTestCs.csproj", "{2991DBAB-660C-43BE-A91A-59B857486097}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{2991DBAB-660C-43BE-A91A-59B857486097}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2991DBAB-660C-43BE-A91A-59B857486097}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2991DBAB-660C-43BE-A91A-59B857486097}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2991DBAB-660C-43BE-A91A-59B857486097}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {3B78780F-991E-44A3-82D6-DA10BBDFDB43}
+	EndGlobalSection
+EndGlobal

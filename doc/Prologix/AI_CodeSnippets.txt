@@ -1,0 +1,261 @@
+
+ChatGPT
+
+using System;
+using System.IO.Ports;
+using System.Threading;
+
+class Program
+{
+    static SerialPort _port;
+    static readonly object _lock = new object();
+
+    static void Main()
+    {
+        string comPort = "COM3";     // change to your COM port
+        int gpibAddr = 5;            // change to your instrument GPIB address
+        try
+        {
+            _port = new SerialPort(comPort, 115200, Parity.None, 8, StopBits.One)
+            {
+                Handshake = Handshake.None,
+                ReadTimeout = 3000,
+                WriteTimeout = 2000,
+                NewLine = "\r\n",    // Prologix typically uses CRLF
+                Encoding = System.Text.Encoding.ASCII
+            };
+            _port.Open();
+            Console.WriteLine($"Opened {_port.PortName}");
+
+            InitPrologix(gpibAddr);
+
+            // Query identification
+            Console.WriteLine("Querying *IDN? ...");
+            var idn = QueryInstrument("*IDN?");
+            Console.WriteLine("IDN: " + idn);
+
+            // Reset and short delay
+            SendInstrumentCommand("*RST");
+            Thread.Sleep(500);
+
+            // Example: configure for frequency measurement (adjust to your needs)
+            SendInstrumentCommand(":FUNC 'FREQ'");
+            SendInstrumentCommand(":FREQ:RANG AUTO");
+
+            // Take 5 measurements
+            Console.WriteLine("Taking 5 measurements:");
+            for (int i = 0; i < 5; i++)
+            {
+                string reading = QueryInstrument("READ?");
+                Console.WriteLine($"{i + 1}: {reading}");
+                Thread.Sleep(500);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error: " + ex.Message);
+        }
+        finally
+        {
+            if (_port != null)
+            {
+                try { if (_port.IsOpen) _port.Close(); } catch { }
+                _port?.Dispose();
+                Console.WriteLine("Port closed.");
+            }
+        }
+    }
+
+    static void InitPrologix(int gpibAddress)
+    {
+        // Set controller mode, device address, and manual read (we explicitly request reads)
+        SendPrologix("++mode 1");                 // controller
+        SendPrologix($"++addr {gpibAddress}");   // instrument GPIB address
+        SendPrologix("++auto 0");                // manual read (use ++read to fetch)
+        SendPrologix("++eoi 1");                 // assert EOI
+        SendPrologix("++eos 3");                 // CR+LF
+        SendPrologix("++read_tmo_ms 2000");      // read timeout in ms
+        Thread.Sleep(50);
+        Console.WriteLine("Prologix initialized.");
+    }
+
+    static void SendPrologix(string cmd)
+    {
+        lock (_lock)
+        {
+            _port.WriteLine(cmd);
+            // small pause to allow Prologix to process command if needed
+            Thread.Sleep(20);
+        }
+    }
+
+    static void SendInstrumentCommand(string scpi)
+    {
+        lock (_lock)
+        {
+            // Send SCPI to device (Prologix forwards non ++ commands)
+            _port.WriteLine(scpi);
+            Thread.Sleep(20);
+        }
+    }
+
+    static string QueryInstrument(string scpi)
+    {
+        lock (_lock)
+        {
+            // Send the SCPI command
+            _port.WriteLine(scpi);
+            Thread.Sleep(10);
+
+            // Request read from Prologix; use EOI to terminate if instrument asserts it
+            _port.WriteLine("++read eoi");
+            // ReadLine will use NewLine ("\r\n") set above
+            try
+            {
+                string response = _port.ReadLine();
+                // Trim CR/LF and any surrounding whitespace
+                return response?.Trim();
+            }
+            catch (TimeoutException)
+            {
+                return "<timeout>";
+            }
+        }
+    }
+}
+
+
+
+
+//===================================================
+
+using System;
+using System.IO.Ports;
+using System.Text;
+using System.Threading;
+
+namespace HP53131A_Controller
+{
+    class Program
+    {
+        static SerialPort serialPort;
+        static readonly object portLock = new object();
+
+        static void Main(string[] args)
+        {
+            try
+            {
+                // Configure and open the serial port
+                serialPort = new SerialPort
+                {
+                    PortName = "COM3",  // Change to your COM port
+                    BaudRate = 115200,   // Prologix default
+                    DataBits = 8,
+                    Parity = Parity.None,
+                    StopBits = StopBits.One,
+                    Handshake = Handshake.None,
+                    ReadTimeout = 2000,
+                    WriteTimeout = 2000,
+                    NewLine = "\n"
+                };
+
+                serialPort.Open();
+                Console.WriteLine($"Opened {serialPort.PortName}");
+
+                // Configure Prologix controller
+                InitializePrologix(5);  // GPIB address 5 (change if needed)
+
+                // Example commands
+                Console.WriteLine("\n--- HP 53131A Communication Test ---\n");
+
+                // Get instrument identification
+                string idn = QueryInstrument("*IDN?");
+                Console.WriteLine($"Instrument ID: {idn}");
+
+                // Reset instrument
+                SendCommand("*RST");
+                Thread.Sleep(1000);
+
+                // Get measurement
+                string measurement = QueryInstrument("READ?");
+                Console.WriteLine($"Measurement: {measurement}");
+
+                // Configure for frequency measurement
+                SendCommand(":FUNC 'FREQ 1'");
+                SendCommand(":FREQ:ARM:STAR:SOUR IMM");
+                
+                // Take 5 measurements
+                Console.WriteLine("\nTaking 5 frequency measurements:");
+                for (int i = 0; i < 5; i++)
+                {
+                    string freq = QueryInstrument("READ?");
+                    Console.WriteLine($"  Reading {i + 1}: {freq} Hz");
+                    Thread.Sleep(500);
+                }
+
+                // Get error status
+                string errors = QueryInstrument(":SYST:ERR?");
+                Console.WriteLine($"\nError Status: {errors}");
+
+                Console.WriteLine("\nPress any key to exit...");
+                Console.ReadKey();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+            finally
+            {
+                if (serialPort != null && serialPort.IsOpen)
+                {
+                    serialPort.Close();
+                    serialPort.Dispose();
+                    Console.WriteLine("Port closed.");
+                }
+            }
+        }
+
+        /// <summary>
+        /// Initialize Prologix GPIB-USB controller
+        /// </summary>
+        static void InitializePrologix(int gpibAddress)
+        {
+            // Set to CONTROLLER mode
+            SendPrologixCommand("++mode 1");
+            
+            // Set GPIB address
+            SendPrologixCommand($"++addr {gpibAddress}");
+            
+            // Enable auto read-after-write
+            SendPrologixCommand("++auto 0");
+            
+            // Set read timeout
+            SendPrologixCommand("++read_tmo_ms 2000");
+            
+            // Set end-of-line termination
+            SendPrologixCommand("++eos 2");  // LF+CR
+            
+            // Enable EOI assertion
+            SendPrologixCommand("++eoi 1");
+
+            Console.WriteLine($"Prologix initialized (GPIB address: {gpibAddress})");
+        }
+
+        /// <summary>
+        /// Send command directly to Prologix controller
+        /// </summary>
+        static void SendPrologixCommand(string command)
+        {
+            lock (portLock)
+            {
+                serialPort.WriteLine(command);
+                Thread.Sleep(50);  // Small delay for Prologix processing
+            }
+        }
+
+        /// <summary>
+        /// Send command to HP 53131
+
+
+
+
